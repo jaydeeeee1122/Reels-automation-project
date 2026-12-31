@@ -57,15 +57,12 @@ python scripts/publish-reels.py --dry-run
 python scripts/publish-reels.py --count=1
 ```
 
-### 5. 10-Day Rapid Testing Sprint Scheduler (5 Reels/Day — Edinburgh `Europe/London`)
-Publishes 5 Reels daily at **08:00, 12:30, 16:00, 18:30, and 21:00 GMT (`Europe/London`)** and runs `scripts/analyze-winners.py` on **Day 5** and **Day 11**:
-- **Windows Task Scheduler:**
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts\register-scheduler.ps1 -Register -StartDate "2027-01-01"
-  powershell -ExecutionPolicy Bypass -File scripts\register-scheduler.ps1 -Status
-  ```
-- **macOS / Linux Cron (`CRON_TZ=Europe/London`):** see `scripts/crontab.example`
-- **Export Insights & Score Winners (`data/insights_latest.csv` by `hookAngle` & `audioMode`):**
-  ```powershell
-  python scripts/analyze-winners.py
-  ```
+### 5. 24/7 Cloud Scheduler (GitHub Actions — 5 Reels/Day Edinburgh `Europe/London`)
+Runs automatically in the cloud via GitHub Actions (even when your PC is turned off) at **08:00, 12:30, 16:00, 18:30, and 21:00 GMT**:
+- **Workflows:**
+  - `.github/workflows/publish-reels.yml` — publishes `--count=1` next pending Reel from Cloudflare R2 and commits updated `data/posting_queue.json` back to `main`.
+  - `.github/workflows/analyze-winners.yml` — refreshes `data/insights_latest.csv` on Day 5, Day 11, and Sunday evenings.
+- **Required GitHub Repository Secrets (`Settings → Secrets and variables → Actions`):**
+  - `IG_USER_ID`
+  - `IG_ACCESS_TOKEN`
+- *(Optional local alternatives: `scripts/register-scheduler.ps1` for Windows Task Scheduler or `scripts/crontab.example` for Linux/macOS cron.)*

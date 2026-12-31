@@ -1,0 +1,78 @@
+name: Publish Scheduled Instagram Reel (5x Daily Edinburgh)
+
+on:
+  schedule:
+    # 5x Daily Peak Edinburgh Watch-Time Slots (GMT / UTC = Europe/London in winter)
+    - cron: '0 8 * * *'    # 08:00 GMT — Morning Commute
+    - cron: '30 12 * * *'  # 12:30 GMT — Lunch Break
+    - cron: '0 16 * * *'   # 16:00 GMT — Late Afternoon
+    - cron: '30 18 * * *'  # 18:30 GMT — After-Work Scroll
+    - cron: '0 21 * * *'   # 21:00 GMT — Peak Evening Scroll
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run only (preview next queued Reel without posting to Instagram)'
+        required: false
+        default: false
+        type: boolean
+      count:
+        description: 'Number of pending Reels to publish in this run'
+        required: false
+        default: '1'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fone-tech-reels-queue
+  cancel-in-progress: false
+
+jobs:
+  publish-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Publish next pending Reel from data/posting_queue.json
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          COUNT="${{ inputs.count || '1' }}"
+          python3 scripts/publish-reels.py --count="$COUNT" $EXTRA_ARGS | tee publish_output.txt
+
+          echo "### Fone Tech Edinburgh — Reel Publish Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          cat publish_output.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit & push updated posting_queue.json back to main
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/posting_queue.json data/published_reels.json
+          if git diff --cached --quiet; then
+            echo "No queue changes to commit."
+          else
+            git commit -m "chore(queue): record published Instagram Reel [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

@@ -143,6 +143,10 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     load_dotenv_file(ROOT_DIR / ".env")
     args = parse_args()
 
@@ -205,14 +209,13 @@ def main() -> int:
         rid = entry["id"]
         file_name = entry.get("fileName") or f"{rid}.mp4"
         local_mp4 = ROOT_DIR / entry.get("filePath", f"output/{file_name}")
+        public_url = entry.get("publicUrl")
+        resolved_video_url = public_url or f"{fallback_base_url}/{file_name}"
         local_size = (
             f"{local_mp4.stat().st_size / (1024 * 1024):.2f} MB"
             if local_mp4.exists()
-            else "MISSING LOCAL FILE"
+            else ("hosted on Cloudflare R2" if public_url else "MISSING LOCAL FILE")
         )
-
-        public_url = entry.get("publicUrl")
-        resolved_video_url = public_url or f"{fallback_base_url}/{file_name}"
 
         print(
             f"\n[{idx}/{len(selected)}] {rid} ({file_name}) | "

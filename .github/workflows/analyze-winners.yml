@@ -1,0 +1,59 @@
+name: Refresh Instagram Reels Winner Analytics
+
+on:
+  schedule:
+    # Day 5 Mid-Sprint Checkpoint (22:00 GMT) & Day 11 Post-Sprint Final Report (10:00 GMT), plus Sunday evenings
+    - cron: '0 22 4 1 *'
+    - cron: '0 10 10 1 *'
+    - cron: '0 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fone-tech-reels-queue
+  cancel-in-progress: false
+
+jobs:
+  analyze-winners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Export insights_latest.csv & score top hookAngle and audioMode
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/analyze-winners.py | tee winners_output.txt
+
+          echo "### Fone Tech Edinburgh — Winner Analytics Report" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          cat winners_output.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit & push refreshed data/insights_latest.csv
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/insights_latest.csv
+          if git diff --cached --quiet; then
+            echo "No insights CSV changes to commit."
+          else
+            git commit -m "chore(analytics): refresh data/insights_latest.csv [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
