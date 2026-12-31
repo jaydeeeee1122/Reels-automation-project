@@ -1,0 +1,23 @@
+# Secrets & Environment Variables
+.env
+.env.*
+!.env.example
+
+# Node / Remotion Dependencies & Build Caches
+node_modules/
+dist/
+build/
+
+# Python Virtual Environments & Bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Rendered Video Outputs & Temporary QA Frames
+output/*.mp4
+output/qa/
+
+# Runtime & Scheduler Logs
+logs/
+*.log

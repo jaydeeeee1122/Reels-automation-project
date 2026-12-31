@@ -1,0 +1,18 @@
+# Fone Tech Edinburgh — 10-Day Rapid Testing Sprint Cron Config (5 Reels/Day, Europe/London)
+# Sprint Window: Day 1 (2027-01-01) -> Day 10 (2027-01-10) = 50 Reels total
+# Install with: crontab scripts/crontab.example (adjust REPO_DIR & python3 path if needed)
+
+CRON_TZ=Europe/London
+REPO_DIR=/path/to/fone-tech-edinburgh-reels
+
+# 5x Daily Peak Edinburgh Watch-Time Slots:
+#   08:00 (Morning Commute), 16:00 (Late Afternoon), 21:00 (Peak Evening Scroll)
+0 8,16,21 * * * cd "$REPO_DIR" && /usr/bin/env python3 scripts/publish-reels.py --count=1 >> logs/publish.log 2>&1
+#   12:30 (Lunch Break), 18:30 (After-Work Scroll)
+30 12,18 * * * cd "$REPO_DIR" && /usr/bin/env python3 scripts/publish-reels.py --count=1 >> logs/publish.log 2>&1
+
+# Sprint Analytics Checkpoints (refresh data/insights_latest.csv & rank top hookAngle / audioMode):
+#   Day 5 Mid-Sprint Check (2027-01-05 @ 22:00 GMT, after first 25 Reels)
+0 22 5 1 * cd "$REPO_DIR" && /usr/bin/env python3 scripts/analyze-winners.py >> logs/analytics.log 2>&1
+#   Day 11 Post-Sprint Final Winner Report (2027-01-11 @ 10:00 GMT, after all 50 Reels)
+0 10 11 1 * cd "$REPO_DIR" && /usr/bin/env python3 scripts/analyze-winners.py >> logs/analytics.log 2>&1
