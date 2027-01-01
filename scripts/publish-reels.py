@@ -111,6 +111,11 @@ def parse_args() -> argparse.Namespace:
         help="Number of next 'pending' Reels to publish from the queue (default: 1)",
     )
     parser.add_argument(
+        "--due-only",
+        action="store_true",
+        help="Only publish pending Reel(s) whose scheduledAtIso <= current UTC time (safe for backup cron ticks)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Preview the next pending Reel, caption, hashtags, and Graph API calls without posting",
@@ -179,16 +184,43 @@ def main() -> int:
         )
         return 1
 
-    pending_total = sum(1 for item in queue if item.get("status") == "pending")
+    pending_items = [item for item in queue if item.get("status") == "pending"]
+    pending_total = len(pending_items)
     posted_total = sum(1 for item in queue if item.get("status") == "posted")
+    now_utc = datetime.now(timezone.utc)
 
     if args.reel_id:
         selected = [item for item in queue if item["id"] == args.reel_id]
         if not selected:
             print(f"ERROR: Reel '{args.reel_id}' not found in {args.queue}", file=sys.stderr)
             return 1
+    elif args.due_only:
+        due_items: list[dict[str, Any]] = []
+        for item in pending_items:
+            iso_str = item.get("scheduledAtIso")
+            if not iso_str:
+                due_items.append(item)
+                continue
+            sched_dt = datetime.fromisoformat(iso_str)
+            if sched_dt.tzinfo is None:
+                sched_dt = sched_dt.replace(tzinfo=timezone.utc)
+            if sched_dt <= now_utc:
+                due_items.append(item)
+
+        if not due_items:
+            next_info = (
+                f"{pending_items[0]['id']} @ {pending_items[0].get('scheduledAtIso')}"
+                if pending_items
+                else "none remaining"
+            )
+            print(
+                f"[DUE-CHECK] No pending Reel is due yet at {now_utc.strftime('%Y-%m-%d %H:%M:%S UTC')} "
+                f"(next scheduled: {next_info}). Exiting cleanly."
+            )
+            return 0
+        selected = due_items[: args.count]
     else:
-        selected = [item for item in queue if item.get("status") == "pending"][: args.count]
+        selected = pending_items[: args.count]
 
     if not selected:
         print(

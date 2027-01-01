@@ -2,10 +2,10 @@ name: Refresh Instagram Reels Winner Analytics
 
 on:
   schedule:
-    # Day 5 Mid-Sprint Checkpoint (22:00 GMT) & Day 11 Post-Sprint Final Report (10:00 GMT), plus Sunday evenings
-    - cron: '0 22 4 1 *'
-    - cron: '0 10 10 1 *'
-    - cron: '0 20 * * 0'
+    # Off-peak minutes (:14) so GitHub never drops scheduled analytics runs
+    - cron: '14 22 4 1 *'
+    - cron: '14 10 10 1 *'
+    - cron: '14 20 * * 0'
   workflow_dispatch:
 
 permissions:

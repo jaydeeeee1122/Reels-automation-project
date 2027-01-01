@@ -2,16 +2,32 @@ name: Publish Scheduled Instagram Reel (5x Daily Edinburgh)
 
 on:
   schedule:
-    # 5x Daily Peak Edinburgh Watch-Time Slots (GMT / UTC = Europe/London in winter)
-    - cron: '0 8 * * *'    # 08:00 GMT — Morning Commute
-    - cron: '30 12 * * *'  # 12:30 GMT — Lunch Break
-    - cron: '0 16 * * *'   # 16:00 GMT — Late Afternoon
-    - cron: '30 18 * * *'  # 18:30 GMT — After-Work Scroll
-    - cron: '0 21 * * *'   # 21:00 GMT — Peak Evening Scroll
+    # Off-peak minutes (avoiding congested :00 and :30) + automatic backup catch-up ticks!
+    # `publish-reels.py --due-only --count=1` checks `scheduledAtIso <= now_utc`, so if the
+    # primary tick already published that slot, backup ticks exit in 0.1s without double-posting;
+    # if GitHub ever drops a cron trigger under heavy load, the backup tick catches up automatically.
+    #
+    # 1. 08:00 GMT Slot (Morning Commute): primary 08:04 + backups 08:23, 08:51
+    - cron: '4,23,51 8 * * *'
+    # 2. 12:30 GMT Slot (Lunch Break): primary 12:34 + backups 12:53, 13:17
+    - cron: '34,53 12 * * *'
+    - cron: '17 13 * * *'
+    # 3. 16:00 GMT Slot (Late Afternoon): primary 16:04 + backups 16:23, 16:51
+    - cron: '4,23,51 16 * * *'
+    # 4. 18:30 GMT Slot (After-Work Scroll): primary 18:34 + backups 18:53, 19:17
+    - cron: '34,53 18 * * *'
+    - cron: '17 19 * * *'
+    # 5. 21:00 GMT Slot (Peak Evening Scroll): primary 21:04 + backups 21:23, 21:51
+    - cron: '4,23,51 21 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
         description: 'Dry-run only (preview next queued Reel without posting to Instagram)'
+        required: false
+        default: false
+        type: boolean
+      due_only:
+        description: 'Only publish if scheduledAtIso <= current UTC time (--due-only)'
         required: false
         default: false
         type: boolean
@@ -45,7 +61,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Publish next pending Reel from data/posting_queue.json
+      - name: Publish due pending Reel from data/posting_queue.json
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
@@ -53,7 +69,10 @@ jobs:
           set -euo pipefail
           EXTRA_ARGS=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            EXTRA_ARGS="--dry-run"
+            EXTRA_ARGS="$EXTRA_ARGS --dry-run"
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.due_only }}" = "true" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --due-only"
           fi
           COUNT="${{ inputs.count || '1' }}"
           python3 scripts/publish-reels.py --count="$COUNT" $EXTRA_ARGS | tee publish_output.txt
