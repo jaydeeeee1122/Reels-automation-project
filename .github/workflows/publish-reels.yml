@@ -2,32 +2,16 @@ name: Publish Scheduled Instagram Reel (5x Daily Edinburgh)
 
 on:
   schedule:
-    # Off-peak minutes (avoiding congested :00 and :30) + automatic backup catch-up ticks!
-    # `publish-reels.py --due-only --count=1` checks `scheduledAtIso <= now_utc`, so if the
-    # primary tick already published that slot, backup ticks exit in 0.1s without double-posting;
-    # if GitHub ever drops a cron trigger under heavy load, the backup tick catches up automatically.
-    #
-    # 1. 08:00 GMT Slot (Morning Commute): primary 08:04 + backups 08:23, 08:51
-    - cron: '4,23,51 8 * * *'
-    # 2. 12:30 GMT Slot (Lunch Break): primary 12:34 + backups 12:53, 13:17
-    - cron: '34,53 12 * * *'
-    - cron: '17 13 * * *'
-    # 3. 16:00 GMT Slot (Late Afternoon): primary 16:04 + backups 16:23, 16:51
-    - cron: '4,23,51 16 * * *'
-    # 4. 18:30 GMT Slot (After-Work Scroll): primary 18:34 + backups 18:53, 19:17
-    - cron: '34,53 18 * * *'
-    - cron: '17 19 * * *'
-    # 5. 21:00 GMT Slot (Peak Evening Scroll): primary 21:04 + backups 21:23, 21:51
-    - cron: '4,23,51 21 * * *'
+    # 5x Daily Peak Edinburgh Watch-Time Slots (Europe/London: GMT = UTC in winter; BST = UTC+1 in summer)
+    - cron: '0 8 * * *'    # 08:00 GMT — Morning Commute
+    - cron: '30 12 * * *'  # 12:30 GMT — Lunch Break
+    - cron: '0 16 * * *'   # 16:00 GMT — Late Afternoon
+    - cron: '30 18 * * *'  # 18:30 GMT — After-Work Scroll
+    - cron: '0 21 * * *'   # 21:00 GMT — Peak Evening Scroll
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry-run only (preview next queued Reel without posting to Instagram)'
-        required: false
-        default: false
-        type: boolean
-      due_only:
-        description: 'Only publish if scheduledAtIso <= current UTC time (--due-only)'
+        description: 'Dry-run only (preview next pending Reel without posting to Instagram)'
         required: false
         default: false
         type: boolean
@@ -41,7 +25,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fone-tech-reels-queue
+  group: fone-tech-reels-publish-queue
   cancel-in-progress: false
 
 jobs:
@@ -56,12 +40,16 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
+          cache: 'pip'
 
-      - name: Publish due pending Reel from data/posting_queue.json
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Publish next pending Reel from posting_queue.json
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
@@ -69,29 +57,30 @@ jobs:
           set -euo pipefail
           EXTRA_ARGS=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --dry-run"
-          fi
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.due_only }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --due-only"
+            EXTRA_ARGS="--dry-run"
           fi
           COUNT="${{ inputs.count || '1' }}"
-          python3 scripts/publish-reels.py --count="$COUNT" $EXTRA_ARGS | tee publish_output.txt
+          python scripts/publish-reels.py --count="$COUNT" $EXTRA_ARGS | tee publish_output.txt
 
-          echo "### Fone Tech Edinburgh — Reel Publish Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          cat publish_output.txt >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Fone Tech Edinburgh — Reel Publish Summary"
+            echo ""
+            echo '```text'
+            cat publish_output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Commit & push updated posting_queue.json back to main
+      - name: Commit and push updated posting_queue.json to main
         if: ${{ inputs.dry_run != true }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/posting_queue.json data/published_reels.json
           if git diff --cached --quiet; then
             echo "No queue changes to commit."
           else
-            git commit -m "chore(queue): record published Instagram Reel [skip ci]"
+            git commit -m "chore(queue): update posting_queue.json after Reel publish [skip ci]"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
